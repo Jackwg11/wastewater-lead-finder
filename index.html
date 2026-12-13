@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wastewater lead finder</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#eef1f4);--mute:light-dark(#55606b,#a3adb7);--line:light-dark(#e3e7eb,#2a3138);--card:light-dark(#f6f8fa,#171d23);--acc:#ffd84a;--hot:light-dark(#fde2e1,#5a2220);--warm:light-dark(#ffecd1,#5a3a12);--res:light-dark(#eceff2,#2a3138);--won:light-dark(#dcf3e3,#173d27)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif;overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+a{color:inherit}
+button,input,textarea{font:inherit}
+.scroll{overflow-x:auto}
+</style>
+</head>
+<body>
+
+<style>
+header{background:#101418;color:#fff;padding:28px 0 24px}
+header h1{margin:0;font-size:clamp(30px,4.5vw,46px);line-height:1.05;font-weight:700}
+header p{margin:10px 0 0;color:#c9d1d8;max-width:70ch}
+.go{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-top:22px}
+#run{background:var(--acc);color:#101418;border:0;border-radius:10px;padding:14px 26px;font-weight:700;font-size:18px;cursor:pointer;min-height:52px}
+#run:disabled{opacity:.6;cursor:wait}
+#run:focus-visible,.chip input:focus-visible+span{outline:3px solid #fff;outline-offset:2px}
+#status{color:#e6ebef}
+</style>
+<header>
+  <div class="wrap">
+    <h1>Wastewater lead finder</h1>
+    <p>Pulls live permit records from the Texas Commission on Environmental Quality (TCEQ) and lists privately run sewage plants that serve neighborhoods, apartments and other communities: the plants that hire a contract operator and pumping service.</p>
+    <div class="go">
+      <button id="run" type="button">Find leads</button>
+      <span id="status" role="status">Pick counties below, then press Find leads.</span>
+    </div>
+  </div>
+</header>
+
+<style>
+.opts{padding:20px;border-bottom:1px solid var(--line);display:grid;gap:16px;grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+@media(max-width:760px){.opts{grid-template-columns:minmax(0,1fr)}}
+.opts h2{font-size:14px;margin:0 0 8px;color:var(--mute);font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{position:relative}
+.chip input{position:absolute;opacity:0;inset:0;cursor:pointer}
+.chip span{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:999px;background:var(--card)}
+.chip input:checked+span{background:#101418;color:#fff;border-color:#101418}
+#addCounty{min-height:44px;font-size:16px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);width:180px}
+textarea{width:100%;min-height:88px;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+.hint{font-size:13px;color:var(--mute);margin:6px 0 0}
+</style>
+<section class="wrap opts">
+  <div>
+    <h2>Counties</h2>
+    <div class="chips" id="counties"></div>
+    <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+      <input id="addCounty" placeholder="Add a county" aria-label="Add a county">
+    </div>
+  </div>
+  <div>
+    <h2>Existing clients (marked Client, not counted as leads)</h2>
+    <textarea id="clients" aria-label="Existing clients, one per line" placeholder="One client name per line"></textarea>
+    <p class="hint">One name per line. Saved in this browser.</p>
+  </div>
+</section>
+
+<style>
+.sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:20px 0}
+@media(max-width:600px){.sum{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.sum div{background:var(--card);border-radius:12px;padding:14px 16px}
+.sum b{display:block;font-size:34px;line-height:1.1}
+.sum span{font-size:14px;color:var(--mute)}
+.sum .k{background:var(--acc);color:#101418}.sum .k span{color:#3a3a3a}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding-bottom:12px}
+.bar input{min-height:44px;font-size:16px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);flex:1 1 220px}
+.bar button{min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);cursor:pointer}
+.bar button[aria-pressed=true]{background:#101418;color:#fff}
+</style>
+<section class="wrap">
+  <div class="sum">
+    <div class="k"><b id="nHot">–</b><span>Hot: new or pending plants</span></div>
+    <div><b id="nWarm">–</b><span>Warm: districts and developer plants</span></div>
+    <div><b id="nRes">–</b><span>Research: owner unclear</span></div>
+    <div><b id="nSkip">–</b><span>Skipped: cities, utilities, industrial</span></div>
+  </div>
+  <div class="bar">
+    <input id="q" type="search" placeholder="Search owner or county" aria-label="Search leads">
+    <button type="button" data-p="all" aria-pressed="true">All</button>
+    <button type="button" data-p="Hot" aria-pressed="false">Hot</button>
+    <button type="button" data-p="Warm" aria-pressed="false">Warm</button>
+    <button type="button" data-p="Research" aria-pressed="false">Research</button>
+    <button type="button" id="csv">Download CSV</button>
+  </div>
+</section>
+
+<style>
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-size:13px;color:var(--mute);font-weight:600;padding:8px 10px;border-bottom:2px solid var(--line);cursor:pointer;white-space:nowrap}
+td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
+.pill{display:inline-block;padding:2px 10px;border-radius:999px;font-size:13px;font-weight:600;color:var(--ink)}
+.Hot{background:var(--hot)}.Warm{background:var(--warm)}.Research{background:var(--res)}.Client{background:var(--won)}
+.why{color:var(--mute);font-size:14px}
+.empty{padding:40px 0;color:var(--mute);text-align:center}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+footer{padding:28px 0 40px;color:var(--mute);font-size:14px}
+</style>
+<section class="wrap">
+  <table class="stack" id="tbl">
+    <thead><tr>
+      <th data-s="pri">Priority</th><th data-s="owner">Owner (permittee)</th><th data-s="type">Lead type</th><th data-s="county">County</th><th data-s="permit">Permit #</th><th data-s="status">Permit status</th><th>Why</th><th>Look up</th>
+    </tr></thead>
+    <tbody id="rows"><tr><td colspan="8" class="empty">No results yet. Press Find leads.</td></tr></tbody>
+  </table>
+</section>
+
+<footer class="wrap">
+  <p>Source: TCEQ permitted wastewater outfalls layer (public ArcGIS service). It lists plants that discharge to a creek or river. Plants that spray treated water on land (land-application, "TLAP") and brand-new permit filings are not in this layer; find those with the Claude lead generator workflow. Records can lag the state's newest filings, so confirm details before reaching out.</p>
+  <p>Built for Wastewater Solutions: operation and maintenance of plants and lift stations, and commercial pumping. No construction, no single houses.</p>
+</footer>
+
+<script>
+{
+const SOURCES=[
+  {name:"TCEQ outfalls (HARC mirror)",url:"https://harcags.harcresearch.org/arcgisserver/rest/services/Infrastructure/TCEQ_Permitted_Wastewater_Outfalls/MapServer/0/query"},
+  {name:"TCEQ outfalls (Fort Bend County copy)",url:"https://gisportal.fortbendcountytx.gov/arcgis/rest/services/Hosted/TCEQ_Outfalls/FeatureServer/0/query"}
+];
+const DEFAULT_COUNTIES=["Travis","Williamson","Hays","Bastrop","Caldwell"];
+const DEFAULT_CLIENTS="";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+
+let counties=store.get("wlf_counties",DEFAULT_COUNTIES.map(n=>({n,on:true})));
+$("clients").value=store.get("wlf_clients",DEFAULT_CLIENTS);
+$("clients").addEventListener("input",()=>store.set("wlf_clients",$("clients").value));
+
+function drawCounties(){
+  $("counties").innerHTML=counties.map((c,i)=>`<label class="chip"><input type="checkbox" data-i="${i}" ${c.on?"checked":""}><span>${esc(c.n)}</span></label>`).join("");
+}
+$("counties").addEventListener("change",e=>{const i=+e.target.dataset.i;counties[i].on=e.target.checked;store.set("wlf_counties",counties)});
+$("addCounty").addEventListener("keydown",e=>{
+  if(e.key!=="Enter")return;
+  const n=e.target.value.trim().replace(/\s+county$/i,"");
+  if(n&&!counties.some(c=>c.n.toLowerCase()===n.toLowerCase())){counties.push({n:n[0].toUpperCase()+n.slice(1).toLowerCase(),on:true});store.set("wlf_counties",counties);drawCounties()}
+  e.target.value="";
+});
+drawCounties();
+
+// Fetch with CORS first, JSONP as fallback (works when a browser blocks cross-site reads).
+let jsonpN=0;
+function jsonp(url){
+  return new Promise((res,rej)=>{
+    const cb="wlfcb"+(++jsonpN),s=document.createElement("script");
+    const t=setTimeout(()=>{cleanup();rej(new Error("timeout"))},25000);
+    function cleanup(){clearTimeout(t);delete window[cb];s.remove()}
+    window[cb]=d=>{cleanup();res(d)};
+    s.onerror=()=>{cleanup();rej(new Error("load failed"))};
+    s.src=url+"&callback="+cb;document.body.appendChild(s);
+  });
+}
+async function getJSON(url){
+  try{const r=await fetch(url);if(!r.ok)throw new Error("HTTP "+r.status);return await r.json()}
+  catch(e){return jsonp(url)}
+}
+async function queryCounty(src,county){
+  const out=[];let offset=0;
+  for(let page=0;page<10;page++){
+    const p=new URLSearchParams({where:`UPPER(COUNTY)='${county.toUpperCase().replace(/'/g,"''")}'`,outFields:"*",returnGeometry:"false",f:"json",resultOffset:String(offset),resultRecordCount:"1000"});
+    const d=await getJSON(src.url+"?"+p.toString());
+    if(d.error)throw new Error(d.error.message||"service error");
+    const f=(d.features||[]).map(x=>x.attributes);
+    out.push(...f);
+    if(!d.exceededTransferLimit||!f.length)break;
+    offset+=f.length;
+  }
+  return out;
+}
+const norm=s=>String(s).toUpperCase().replace(/\b(NO|NUMBER)\b\.?|#/g,"").replace(/[^A-Z0-9]/g,"");
+const pick=(a,...names)=>{for(const n of names){for(const k in a){if(k.toUpperCase()===n)return a[k]}}return ""};
+
+const DISTRICT=/\b(MUD|M\.?U\.?D\.?|MUNICIPAL UTILITY|WCID|W\.?C\.?I\.?D|SUD|FWSD|WSC|WATER CONTROL|SPECIAL UTILITY|FRESH WATER SUPPLY|UTILITY DISTRICT|PUBLIC UTILITY AGENCY|IMPROVEMENT DISTRICT)\b/;
+const SKIP=/\b(CITY OF|TOWN OF|VILLAGE OF|CITY)\b|RIVER AUTHORITY|^LCRA$|LOWER COLORADO|BRAZOS RIVER|GUADALUPE[- ]BLANCO|AQUA TEXAS|AQUA DEVELOPMENT|SWWC|CORIX|SOUTH CENTRAL WATER|INTEGRA WATER|SJWTX|TEXAS WATER UTILITIES|UTILITIES INC OF TEXAS/;
+const PRIVATE=/\b(LLC|L\.?L\.?C|LP|L\.?P|LTD|INC|CORP|CORPORATION|PARTNERS|PARTNERSHIP|HOLDINGS|FUND|DEVELOPMENT|PROPERTIES|INVESTMENTS|HOMES|HOUSING|ASSOCIATION|OWNERS|HOA|VENTURE|RANCH|COMMUNITY|UTILITY CO|UTILITY COMPANY)\b/;
+
+function classify(a,clients){
+  const permit=String(pick(a,"PERMIT_NUM")).trim();
+  const owner=String(pick(a,"PERMITTEE","PERMITTEE_NAME")).trim();
+  const status=String(pick(a,"STATUS_DESCRIPTION","STATUS")).trim();
+  const dtype=String(pick(a,"DTYPE_DESCRIPTION","DTYPE")).trim();
+  const county=String(pick(a,"COUNTY")).trim();
+  const lat=+pick(a,"LAT_DD","LATITUDE"),lon=+pick(a,"LONG_DD","LONGITUDE");
+  const up=owner.toUpperCase();
+  const base={permit:permit?("WQ00"+permit.replace("-","").padStart(8,"0")):"",owner,status,county:county?county[0]+county.slice(1).toLowerCase():"",lat,lon};
+  // Domestic sewage permits are numbered 1xxxx; 0xxxx are industrial.
+  if(!/^1/.test(permit)||/MINING/i.test(dtype))return{...base,skip:"industrial"};
+  if(clients.some(c=>c&&norm(up).includes(c)))return{...base,pri:"Client",type:"Existing client",why:"Already a client. Use as a reference."};
+  const pending=/PENDING/i.test(status);
+  if(DISTRICT.test(up))return{...base,pri:pending?"Hot":"Warm",type:"Utility district",why:pending?"District with a pending plant; will need a contract operator.":"District boards have no staff and hire contract operators; aim for the next contract renewal."};
+  if(SKIP.test(up))return{...base,skip:"city/utility"};
+  if(PRIVATE.test(up))return{...base,pri:pending?"Hot":"Warm",type:"Private owner / developer",why:pending?"Pending private plant; owner needs an operator before startup.":"Privately owned plant, not a utility; likely contracts out operation and pumping."};
+  return{...base,pri:"Research",type:"Unclear owner",why:"Private-looking plant; confirm who owns and runs it."};
+}
+
+let leads=[],skipped=0,filter="all",sortKey="pri",sortDir=1;
+const ORDER={Hot:0,Warm:1,Research:2,Client:3};
+
+function render(){
+  const q=$("q").value.trim().toLowerCase();
+  const list=leads.filter(l=>(filter==="all"||l.pri===filter)&&(!q||(l.owner+" "+l.county).toLowerCase().includes(q)))
+    .sort((a,b)=>{const x=sortKey==="pri"?ORDER[a.pri]-ORDER[b.pri]:String(a[sortKey]).localeCompare(String(b[sortKey]));return (x||a.owner.localeCompare(b.owner))*sortDir});
+  $("nHot").textContent=leads.filter(l=>l.pri==="Hot").length;
+  $("nWarm").textContent=leads.filter(l=>l.pri==="Warm").length;
+  $("nRes").textContent=leads.filter(l=>l.pri==="Research").length;
+  $("nSkip").textContent=skipped;
+  if(!list.length){$("rows").innerHTML=`<tr><td colspan="8" class="empty">${leads.length?"No leads match this filter.":"No leads found for these counties."}</td></tr>`;return}
+  $("rows").innerHTML=list.map(l=>{
+    const map=isFinite(l.lat)&&l.lat?`<a href="https://www.google.com/maps?q=${l.lat},${l.lon}" target="_blank" rel="noopener">Map</a> · `:"";
+    const files=`<a href="https://www.google.com/search?q=${encodeURIComponent("site:tceq.texas.gov "+l.permit)}" target="_blank" rel="noopener">TCEQ files</a>`;
+    const web=` · <a href="https://www.google.com/search?q=${encodeURIComponent(l.owner+" "+l.county+" County Texas")}" target="_blank" rel="noopener">Owner</a>`;
+    return `<tr><td><span class="pill ${esc(l.pri)}">${esc(l.pri)}</span></td><td>${esc(l.owner)}</td><td>${esc(l.type)}</td><td>${esc(l.county)}</td><td>${esc(l.permit)}</td><td>${esc(l.status)}</td><td class="why">${esc(l.why)}</td><td>${map}${files}${web}</td></tr>`;
+  }).join("");
+}
+
+async function run(){
+  const pickC=counties.filter(c=>c.on).map(c=>c.n);
+  if(!pickC.length){$("status").textContent="Pick at least one county.";return}
+  const clients=$("clients").value.split("\n").map(norm).filter(Boolean);
+  $("run").disabled=true;leads=[];skipped=0;
+  const seen=new Set();let srcUsed=null,errors=[];
+  for(const [i,county] of pickC.entries()){
+    $("status").textContent=`Searching ${county} County (${i+1} of ${pickC.length})…`;
+    let rows=null;
+    for(const src of (srcUsed?[srcUsed,...SOURCES.filter(s=>s!==srcUsed)]:SOURCES)){
+      try{rows=await queryCounty(src,county);srcUsed=src;break}catch(e){errors.push(src.name+": "+e.message)}
+    }
+    if(!rows){continue}
+    for(const a of rows){
+      const r=classify(a,clients);
+      const key=r.permit||r.owner;
+      if(seen.has(key))continue;seen.add(key);
+      if(r.skip){skipped++;continue}
+      leads.push(r);
+    }
+    render();
+  }
+  $("run").disabled=false;
+  const now=new Date();
+  if(!srcUsed){$("status").textContent="Couldn't reach the state's map service from this browser. Try again later, or a different browser.";return}
+  $("status").textContent=`Done: ${leads.filter(l=>l.pri!=="Client").length} leads from ${pickC.length} ${pickC.length>1?"counties":"county"} · ${now.toLocaleDateString()} ${now.toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})}`;
+  render();
+}
+$("run").addEventListener("click",run);
+$("q").addEventListener("input",render);
+document.querySelectorAll(".bar [data-p]").forEach(b=>b.addEventListener("click",()=>{
+  filter=b.dataset.p;document.querySelectorAll(".bar [data-p]").forEach(x=>x.setAttribute("aria-pressed",String(x===b)));render();
+}));
+document.querySelectorAll("th[data-s]").forEach(th=>th.addEventListener("click",()=>{
+  const k=th.dataset.s;sortDir=(sortKey===k)?-sortDir:1;sortKey=k;render();
+}));
+$("csv").addEventListener("click",()=>{
+  if(!leads.length){$("status").textContent="Find leads first, then download.";return}
+  const cols=["pri","owner","type","county","permit","status","why","lat","lon"];
+  const head=["Priority","Owner (permittee)","Lead type","County","Permit #","Permit status","Why it qualifies","Latitude","Longitude"];
+  const cell=v=>{let s=String(v??"");if(/^[=+\-@]/.test(s))s="'"+s;return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
+  const csv=[head.join(","),...leads.map(l=>cols.map(c=>cell(l[c])).join(","))].join("\n");
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));
+  a.download="wastewater-leads-"+new Date().toLocaleDateString("en-CA")+".csv";document.body.appendChild(a);a.click();a.remove();
+});
+}
+</script>
+</body>
+</html>
